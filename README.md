@@ -43,7 +43,7 @@ The simplest setup is OPNsense sending syslog straight to the threat map's built
 
    ```bash
    sudo apt install -y python3 git
-   sudo git clone https://github.com/YOUR-USER/opnsense-threat-map.git /opt/threat-map
+   sudo git clone https://github.com/crumpyss/opnsense-threat-map.git /opt/threat-map
    sudo useradd --system --home /opt/threat-map --shell /usr/sbin/nologin threatmap
    sudo mkdir -p /opt/threat-map/data
    ```
