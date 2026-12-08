@@ -1,0 +1,17 @@
+[Unit]
+Description=OPNsense Live Threat Map
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=threatmap
+Group=threatmap
+WorkingDirectory=/opt/threat-map
+EnvironmentFile=/opt/threat-map/.env
+ExecStart=/usr/bin/python3 /opt/threat-map/server.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

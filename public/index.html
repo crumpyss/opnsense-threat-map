@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>OPNsense Live Threat Map</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <span class="pulse-dot" aria-hidden="true"></span>
+        <div>
+          <h1>OPNsense Live Threat Map</h1>
+          <p class="subtitle">OPNsense WAN Blocks &amp; Suricata IDS Alerts &bull; LAN Only</p>
+        </div>
+      </div>
+
+      <div class="topbar-controls">
+        <div class="window-tabs" role="tablist" aria-label="Statistics window">
+          <button class="win-btn" data-window="15m" type="button">15m</button>
+          <button class="win-btn active" data-window="1h" type="button">1h</button>
+          <button class="win-btn" data-window="24h" type="button">24h</button>
+        </div>
+        <button id="btn-ignores" class="ghost-btn" type="button">Hidden Ranges</button>
+        <button id="btn-refresh" class="ghost-btn" type="button">Refresh</button>
+      </div>
+    </header>
+
+    <div class="notice-banner" role="status">
+      <span class="notice-badge">BLOCKED ONLY</span>
+      <span>
+        Everything shown here was <strong>already blocked</strong> at the WAN firewall or flagged by
+        Suricata IDS &mdash; this shows external knocking on the door, <strong>not</strong> intrusions.
+      </span>
+      <span id="demo-badge" class="demo-badge hidden">DEMO DATA (RFC 5737)</span>
+    </div>
+
+    <main class="layout">
+      <section class="kpi-strip" aria-label="Window summary metrics">
+        <article class="kpi-card">
+          <span class="kpi-label">Blocked Hits (<span class="win-label">1h</span>)</span>
+          <strong id="kpi-total-hits" class="kpi-value">0</strong>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">Unique Source IPs</span>
+          <strong id="kpi-unique-ips" class="kpi-value">0</strong>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">Suricata IDS Alerts</span>
+          <strong id="kpi-ids-alerts" class="kpi-value accent-amber">0</strong>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label">Threat Breakdown (Fixed Rules)</span>
+          <div class="threat-pills">
+            <span class="pill pill-high">HIGH <strong id="kpi-high">0</strong></span>
+            <span class="pill pill-medium">MED <strong id="kpi-medium">0</strong></span>
+            <span class="pill pill-low">LOW <strong id="kpi-low">0</strong></span>
+          </div>
+        </article>
+      </section>
+
+      <section class="map-panel card">
+        <div class="map-header">
+          <div class="map-title-group">
+            <h2>Live 15-Minute Replay</h2>
+            <span id="live-hud" class="live-hud">Waiting for events&hellip;</span>
+          </div>
+          <div class="replay-controls">
+            <button id="btn-play-pause" class="ctrl-btn" type="button">Pause</button>
+            <button id="btn-replay" class="ctrl-btn" type="button">Replay 15m</button>
+            <button id="btn-speed" class="ctrl-btn" type="button">1x</button>
+          </div>
+        </div>
+
+        <div class="map-stage" id="map-stage">
+          <svg id="world-map" viewBox="0 0 960 470" preserveAspectRatio="xMidYMid meet" aria-label="World threat map"></svg>
+          <div id="map-tooltip" class="map-tooltip hidden" role="tooltip"></div>
+        </div>
+
+        <div class="map-legend">
+          <div class="legend-items">
+            <span><i class="dot dot-home"></i> <span id="home-label-legend">Home WAN</span></span>
+            <span><i class="dot dot-high"></i> High Threat</span>
+            <span><i class="dot dot-medium"></i> Medium Threat</span>
+            <span><i class="dot dot-low"></i> Low Threat</span>
+          </div>
+          <span class="legend-hint">Tap any source dot, arc, or IP row to inspect details &amp; AbuseIPDB</span>
+        </div>
+      </section>
+
+      <section class="analytics-grid">
+        <article class="card panel-ips">
+          <div class="panel-head">
+            <h3>Most Active IPs (<span class="win-label">1h</span>)</h3>
+            <span class="panel-sub">Click an IP for ASN, ports &amp; IDS</span>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Source IP</th>
+                  <th>Location / ASN</th>
+                  <th>Ports</th>
+                  <th>Hits</th>
+                  <th>Threat</th>
+                </tr>
+              </thead>
+              <tbody id="top-ips-body"></tbody>
+            </table>
+          </div>
+        </article>
+
+        <article class="card panel-countries">
+          <div class="panel-head">
+            <h3>Top Countries (<span class="win-label">1h</span>)</h3>
+            <span class="panel-sub">Blocked source origins</span>
+          </div>
+          <div id="top-countries-list" class="bar-list"></div>
+        </article>
+
+        <article class="card panel-ports">
+          <div class="panel-head">
+            <h3>Most Targeted Ports (<span class="win-label">1h</span>)</h3>
+            <span class="panel-sub">Destination ports probed</span>
+          </div>
+          <div id="top-ports-list" class="bar-list"></div>
+        </article>
+
+        <article class="card panel-feed">
+          <div class="panel-head">
+            <h3>Recent Blocked Activity (<span class="win-label">1h</span>)</h3>
+            <span class="panel-sub">Firewall + Suricata stream</span>
+          </div>
+          <div id="recent-feed-list" class="feed-list"></div>
+        </article>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <span>
+        IP Geolocation by
+        <a href="https://db-ip.com" target="_blank" rel="noopener noreferrer">DB-IP</a>
+        (CC BY 4.0)
+      </span>
+      <span id="status-footer">Updated just now</span>
+    </footer>
+
+    <!-- IP Inspector Modal -->
+    <div id="ip-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="ip-modal-title">
+      <div class="modal-backdrop" data-close="ip-modal"></div>
+      <div class="modal-card">
+        <div class="modal-header">
+          <div>
+            <h2 id="ip-modal-title" class="mono">0.0.0.0</h2>
+            <p id="ip-modal-sub" class="subtitle"></p>
+          </div>
+          <button class="close-btn" type="button" data-close="ip-modal" aria-label="Close">&times;</button>
+        </div>
+        <div id="ip-modal-body" class="modal-body"></div>
+      </div>
+    </div>
+
+    <!-- Hidden Ranges Modal -->
+    <div id="ignores-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="ignores-title">
+      <div class="modal-backdrop" data-close="ignores-modal"></div>
+      <div class="modal-card">
+        <div class="modal-header">
+          <div>
+            <h2 id="ignores-title">Hidden Ranges (Own Traffic)</h2>
+            <p class="subtitle">Traffic from these CIDRs is hidden from the map and statistics</p>
+          </div>
+          <button class="close-btn" type="button" data-close="ignores-modal" aria-label="Close">&times;</button>
+        </div>
+        <div class="modal-body">
+          <p class="info-note">
+            RFC1918 private LANs, loopback, link-local, and Tailscale CGNAT (<code>100.64.0.0/10</code>)
+            are always hidden automatically. <span id="env-ignores-count">0</span> additional range(s)
+            are configured via <code>.env</code>.
+          </p>
+          <form id="ignore-form" class="ignore-form">
+            <input id="ignore-cidr" type="text" placeholder="CIDR or IP (e.g. 198.51.100.10/32)" required />
+            <input id="ignore-label" type="text" placeholder="Label (e.g. Phone VPN)" />
+            <button class="primary-btn" type="submit">Hide Range</button>
+          </form>
+          <p id="ignore-error" class="error-text hidden"></p>
+          <div id="ignores-list" class="ignores-list"></div>
+        </div>
+      </div>
+    </div>
+
+    <script src="/vendor/d3.min.js"></script>
+    <script src="/vendor/topojson-client.min.js"></script>
+    <script src="/app.js"></script>
+  </body>
+</html>

@@ -1,0 +1,81 @@
+{
+  "name": "OPNsense Live Threat Map Ingest (OPNsense + Suricata)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "opnsense-threat-events",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "webhook-ingest",
+      "name": "Syslog Relay Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Normalize incoming batch from syslog_relay.py or direct lines and filter our own ranges.\n// Configure real peer/VPS/VPN CIDRs in Threat Map .env IGNORE_CIDRS as well.\nconst body = $input.first().json.body || $input.first().json;\nconst rawEvents = Array.isArray(body.events) ? body.events : (Array.isArray(body) ? body : [body]);\nconst clean = [];\nfor (const ev of rawEvents) {\n  if (!ev || !ev.src_ip) continue;\n  clean.push({\n    ts: ev.ts || new Date().toISOString(),\n    source: ev.source || 'filterlog',\n    src_ip: String(ev.src_ip).trim(),\n    dst_port: ev.dst_port ?? null,\n    proto: String(ev.proto || 'TCP').toUpperCase(),\n    action: ev.action || 'block',\n    interface: ev.interface || '',\n    ids_signature: ev.ids_signature || null,\n    ids_category: ev.ids_category || null,\n    ids_severity: ev.ids_severity ?? null\n  });\n}\nreturn [{ json: { events: clean } }];"
+      },
+      "id": "normalize-batch",
+      "name": "Normalize & Filter Batch",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [500, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://THREAT-MAP-HOST:8087/api/ingest",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-API-Key",
+              "value": "={{ $env.THREAT_MAP_INGEST_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "post-threat-map",
+      "name": "POST to Threat Map",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [760, 300]
+    }
+  ],
+  "connections": {
+    "Syslog Relay Webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalize & Filter Batch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize & Filter Batch": {
+      "main": [
+        [
+          {
+            "node": "POST to Threat Map",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
